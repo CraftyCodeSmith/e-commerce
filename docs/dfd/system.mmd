@@ -14,7 +14,7 @@ flowchart TB
     S3[("D5: S3 (Product Media, PDF Invoices)")]
 
     %% Level 1 Processes (Next.js App Router + Worker)
-    P1["P1: Auth & Session Service (JWT, Refresh, RBAC)"]
+    P1["P1: Auth & Session Service (Better Auth, RBAC)"]
     P2["P2: Catalog & Search Service (SSR/ISR, Facets, Trending)"]
     P3["P3: Checkout & Flash-Sale Engine (Idempotency, Stock Hold)"]
     P4["P4: Webhook Ingestion API (Raw HMAC Verify, Dedupe)"]
@@ -25,8 +25,8 @@ flowchart TB
     P9["P9: Qdrant Sync Worker (Chunking, Embedding Upsert)"]
 
     %% Auth & Catalog Flows
-    Shopper -->|"Credentials / Refresh Token"| P1
-    P1 <-->|"Verify User / Tokens"| PG
+    Shopper -->|"Credentials / Session"| P1
+    P1 <-->|"Verify User / Session"| PG
     P1 -->|"Rate Limits / Revocation"| Redis
 
     Shopper -->|"Query, Filters, Autocomplete"| P2

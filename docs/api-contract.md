@@ -39,7 +39,7 @@ Creates an order, holds inventory, and initiates a payment intent.
 **Headers**
 | Header | Required | Description |
 |---|---|---|
-| `Authorization: Bearer <jwt>` | Yes | Authenticated shopper JWT. |
+| `Authorization: Bearer <session-token>` | Yes | Better Auth session token. |
 | `Idempotency-Key: <uuid>` | Yes | Idempotency key; duplicate keys with matching request hash return the stored response snapshot. |
 | `Content-Type: application/json` | Yes | — |
 
@@ -128,7 +128,7 @@ Read-only Model Context Protocol tool endpoint.
 **Headers**
 | Header | Required | Description |
 |---|---|---|
-| `Authorization: Bearer <jwt>` | Yes | Shopper JWT or scoped service token. |
+| `Authorization: Bearer <session-token>` | Yes | Better Auth session token or scoped service token. |
 
 **Tools**
 | Tool | Description |
@@ -141,6 +141,10 @@ All tools are read-only with Zod-validated inputs and outputs.
 
 ---
 
-## 3. Correlation & Tracing
+## 3. Authentication
+
+All authenticated endpoints use Better Auth session tokens (`Authorization: Bearer <session-token>`). Better Auth handles session creation, rotation, and revocation; no custom JWT or refresh-token tables are managed by the application.
+
+## 4. Correlation & Tracing
 
 Every request carries a `correlation_id` propagated through HTTP handlers, BullMQ workers, ledger entries, and notification logs. Use it to correlate logs across the Next.js app, worker, PostgreSQL, Redis, and external adapters.

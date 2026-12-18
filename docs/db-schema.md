@@ -25,17 +25,6 @@ CREATE TABLE users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE refresh_tokens (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  family_id UUID NOT NULL,
-  token_hash TEXT NOT NULL UNIQUE,
-  revoked_at TIMESTAMPTZ,
-  expires_at TIMESTAMPTZ NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX idx_refresh_tokens_family ON refresh_tokens(family_id);
-
 CREATE TABLE products (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   sku_id TEXT NOT NULL UNIQUE,
@@ -154,8 +143,9 @@ CREATE TABLE notification_logs (
 
 | Table | Purpose | Key Constraints |
 |---|---|---|
-| `users` | Shopper/admin accounts | Unique email; `role` CHECK |
-| `refresh_tokens` | Token rotation & reuse detection | `family_id` index; `token_hash` unique |
+| Table | Purpose | Key Constraints |
+|---|---|---|
+| `users` | Shopper/admin accounts (Better Auth user table) | Unique email; `role` CHECK |
 | `products` | Catalog & stock | `sku_id` unique; `remaining_qty >= 0` |
 | `idempotency_keys` | Idempotent checkout/webhook replay | `(scope, key)` PK; expiry index |
 | `orders` | Order header | Status CHECK; user+status index |
@@ -167,11 +157,12 @@ CREATE TABLE notification_logs (
 | `invoices` | Generated PDF invoices | Unique invoice number & order |
 | `notification_logs` | Multi-channel delivery audit | channel/status CHECK |
 
+> **Better Auth:** `users` (email, `password_hash`, `role`) is the Better Auth user table and is provisioned by Better Auth, not by this application's Drizzle schema (`src/db/schema.ts`). Session/account/verification tables are also Better Auth-owned. There is no custom `refresh_tokens` table or JWT rotation logic; Better Auth handles session creation, rotation, and revocation. The application schema contains only domain tables: `products`, `idempotency_keys`, `orders`, `order_items`, `inventory_reservations`, `payments`, `webhook_events`, `ledger_entries`, `invoices`, and `notification_logs`. `orders.user_id` references the Better Auth user id.
+
 ---
 
 ## 4. Operational Indexes
 
-- `idx_refresh_tokens_family` — revoke entire family on token reuse.
 - `idx_products_active_cat` — active product lookups by category.
 - `idx_idempotency_expires` — TTL sweep of expired idempotency records.
 - `idx_orders_user_status` — user order history by status.

@@ -21,9 +21,9 @@
 
 ### 2.1 Auth, Sessions & RBAC (`FR-AUTH`)
 
-- **`FR-AUTH-01` Registration & Login:** Register/login with email and password; hash passwords with **Argon2id**.
-- **`FR-AUTH-02` Token Rotation:** Issue short-lived Access JWT + `HttpOnly`, `Secure`, `SameSite` Refresh Cookie. Store hashed refresh tokens in PostgreSQL with a `family_id`.
-- **`FR-AUTH-03` Reuse Detection:** On refresh token reuse, immediately revoke the entire `family_id` in PostgreSQL and record revocation in Redis.
+- **`FR-AUTH-01` Registration & Login:** Register/login with email and password; password hashing handled by Better Auth (Argon2id).
+- **`FR-AUTH-02` Session Management:** Better Auth issues and manages session tokens; no custom JWT rotation or refresh-token tables are managed by the application. Sessions are stored and revoked via Better Auth's built-in session store.
+- **`FR-AUTH-03` Reuse Detection:** Better Auth handles session reuse detection and revocation automatically.
 - **`FR-AUTH-04` RBAC:** Enforce `USER` and `ADMIN` role guards across all Server Actions, Route Handlers, and MCP endpoints.
 - **`FR-AUTH-05` Rate Limiting:** Apply Redis-backed sliding-window rate limits on login, signup, and password-reset endpoints.
 

@@ -22,8 +22,8 @@ S3_BUCKET=store-artifacts
 S3_ACCESS_KEY=
 S3_SECRET_KEY=
 
-JWT_ACCESS_SECRET=
-JWT_REFRESH_SECRET=
+BETTER_AUTH_SECRET=
+BETTER_AUTH_URL=http://localhost:3000
 PAYMENT_PROVIDER=stripe
 PAYMENT_WEBHOOK_SECRET=
 PAYMENT_API_KEY=
@@ -37,7 +37,7 @@ EMBEDDING_API_KEY=
 LLM_API_KEY=
 ```
 
-> Never commit real secrets. Generate `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `PAYMENT_WEBHOOK_SECRET` per environment.
+> Never commit real secrets. Generate `BETTER_AUTH_SECRET` and `PAYMENT_WEBHOOK_SECRET` per environment. Better Auth manages sessions and tokens internally.
 
 ---
 
@@ -59,6 +59,8 @@ npm run dev
 # Terminal 2
 npx tsx src/worker.ts
 ```
+
+Source lives under `src/` (App Router in `src/app/`, DB schema in `src/db/schema.ts`, worker in `src/worker.ts`). Config, `public/`, and `.env.*` stay at the project root.
 
 In production, run the worker as a separate container or systemd service with a restart policy.
 
