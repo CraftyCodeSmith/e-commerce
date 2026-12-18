@@ -3,12 +3,25 @@ import postgres from "postgres";
 
 import * as schema from "./schema";
 
-const connectionString = process.env.DATABASE_URL;
+const {
+  DATABASE_HOST,
+  DATABASE_PORT,
+  DATABASE_USER,
+  DATABASE_PASSWORD,
+  DATABASE_NAME,
+} = process.env;
 
-if (!connectionString) {
-  throw new Error("DATABASE_URL is not set");
+if (!DATABASE_HOST || !DATABASE_USER || !DATABASE_PASSWORD) {
+  throw new Error(
+    "Missing DB env vars (DATABASE_HOST/DATABASE_USER/DATABASE_PASSWORD)",
+  );
 }
-
-const client = postgres(connectionString, { max: 10 });
-
+const client = postgres({
+  host: DATABASE_HOST,
+  port: DATABASE_PORT ? parseInt(DATABASE_PORT, 10) : 5432,
+  database: DATABASE_NAME ?? "postgres",
+  user: DATABASE_USER,
+  password: DATABASE_PASSWORD,
+  max: 10,
+});
 export const db = drizzle(client, { schema });

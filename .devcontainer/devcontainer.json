@@ -12,7 +12,11 @@
         "dbaeumer.vscode-eslint",
         "esbenp.prettier-vscode",
         "bradlc.vscode-tailwindcss"
-      ]
+      ],
+	  "settings": {
+		"editor.formatOnSave": true,
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+	  }
     }
   }
 	// Features to add to the dev container. More info: https://containers.dev/features.
