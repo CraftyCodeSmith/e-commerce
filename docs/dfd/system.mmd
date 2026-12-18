@@ -1,0 +1,80 @@
+flowchart TB
+    %% External Entities
+    Shopper["Shopper (Web / Mobile)"]
+    Admin["Store Admin"]
+    Gateway["Payment Gateway (Stripe / Razorpay)"]
+    Channels["Notification Providers (SMTP/API, SMS, WhatsApp)"]
+    LLM["LLM / Embedding API"]
+
+    %% Data Stores
+    PG[("D1: PostgreSQL (Users, Catalog, Reservations, Orders, Invoices, Ledger, Idempotency, Webhooks)")]
+    Redis[("D2: Redis (Cache, TTL Holds, Rate Limits, Trending ZSET, BullMQ)")]
+    ES[("D3: Elasticsearch (Catalog Index, Autocomplete, Logs)")]
+    Qdrant[("D4: Qdrant (catalog_embeddings + Payload Filters)")]
+    S3[("D5: S3 (Product Media, PDF Invoices)")]
+
+    %% Level 1 Processes (Next.js App Router + Worker)
+    P1["P1: Auth & Session Service (JWT, Refresh, RBAC)"]
+    P2["P2: Catalog & Search Service (SSR/ISR, Facets, Trending)"]
+    P3["P3: Checkout & Flash-Sale Engine (Idempotency, Stock Hold)"]
+    P4["P4: Webhook Ingestion API (Raw HMAC Verify, Dedupe)"]
+    P5["P5: Payment & Ledger Worker (State Machine, Reconciliation)"]
+    P6["P6: Invoice & Notification Worker (PDF, Email, SMS, WhatsApp)"]
+    P7["P7: Search & Trending Indexer Worker"]
+    P8["P8: RAG & MCP Recommendation Service (Hybrid + Tools)"]
+    P9["P9: Qdrant Sync Worker (Chunking, Embedding Upsert)"]
+
+    %% Auth & Catalog Flows
+    Shopper -->|"Credentials / Refresh Token"| P1
+    P1 <-->|"Verify User / Tokens"| PG
+    P1 -->|"Rate Limits / Revocation"| Redis
+
+    Shopper -->|"Query, Filters, Autocomplete"| P2
+    P2 <-->|"Cache-Aside"| Redis
+    P2 <-->|"Lexical / Facet Search"| ES
+    P2 -->|"Media URLs"| S3
+    P2 -.->|"Enqueue Search Event"| Redis
+
+    %% Checkout & Flash Sale Flows
+    Shopper -->|"Cart + Idempotency-Key"| P3
+    P3 <-->|"Check / Store Key"| PG
+    P3 <-->|"Atomic Lock / TTL Hold"| Redis
+    P3 <-->|"Reserve Stock & Order Snapshot"| PG
+    P3 -->|"Checkout Intent"| Shopper
+
+    %% Payment & Webhook Flows
+    Shopper -->|"Complete Payment"| Gateway
+    Gateway -->|"Signed Webhook (Raw Body)"| P4
+    P4 -->|"Insert event_id (Unique)"| PG
+    P4 -->|"Enqueue Webhook Job"| Redis
+
+    Redis -->|"Consume Job / Poll Status"| P5
+    P5 <-->|"Gateway API / Recon"| Gateway
+    P5 <-->|"Order Lock + Ledger Entries"| PG
+    P5 -->|"Enqueue Invoice & Alert"| Redis
+
+    %% Notifications & Invoices
+    Redis -->|"Consume Dispatch Job"| P6
+    P6 <-->|"Order & Invoice Data"| PG
+    P6 -->|"Upload PDF Invoice"| S3
+    P6 -->|"Email / SMS / WhatsApp"| Channels
+    Channels -->|"Delivery Status / OTP"| Shopper
+
+    %% Search, Admin & Vector Sync
+    Redis -->|"Consume Search Event"| P7
+    P7 -->|"ZINCRBY Buckets"| Redis
+    P7 -->|"Upsert Docs"| ES
+
+    Admin -->|"Create / Update SKU"| PG
+    Admin -.->|"Enqueue Re-Index / Embed"| Redis
+    Redis -->|"Consume Embed Job"| P9
+    P9 <-->|"Fetch Product Text"| PG
+    P9 <-->|"Generate Embeddings"| LLM
+    P9 -->|"Upsert Point (sku_id)"| Qdrant
+
+    %% AI & MCP Flows
+    Shopper -->|"Prompt / MCP Tool Call"| P8
+    P8 <-->|"Embed Query"| LLM
+    P8 <-->|"Filtered Vector Search"| Qdrant
+    P8 <-->|"Live Stock / Price Check"| PG
+    P8 -->|"Structured Recommendations"| Shopper

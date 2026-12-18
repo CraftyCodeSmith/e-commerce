@@ -1,0 +1,19 @@
+flowchart LR
+    Shopper["Shopper"]
+    SearchAPI["GET /api/search"]
+    Redis[("D2: Redis (Cache, Trending ZSET, BullMQ)")]
+    ES[("D3: Elasticsearch (Catalog Index)")]
+    S3[("D5: S3 / CDN (Product Images)")]
+    Worker["P7: Search & Trending Worker"]
+    PG[("D1: PostgreSQL (Catalog Source of Truth)")]
+
+    Shopper -->|"1. Query + Facets"| SearchAPI
+    SearchAPI <-->|"2. Cache Lookup / Top-K Trending"| Redis
+    SearchAPI <-->|"3. Lexical + Facet Query"| ES
+    SearchAPI -->|"4. Product Results + CDN URLs"| Shopper
+    SearchAPI -.->|"5. Enqueue Search Event"| Redis
+
+    Redis -->|"6. Consume Search Event"| Worker
+    Worker -->|"7. ZINCRBY Hourly/Daily Bucket"| Redis
+    Worker <-->|"8. Fetch Changed SKUs (on admin update)"| PG
+    Worker -->|"9. Upsert Search Document"| ES

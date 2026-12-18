@@ -1,0 +1,52 @@
+flowchart TB
+    Client["Clients (Web / Mobile)"]
+    Edge["DNS -> Cloud CDN / Edge -> Nginx Reverse Proxy (TLS, Rate Limits)"]
+    NextApp["Next.js App (App Router, SSR/ISR, Route Handlers, Server Actions)"]
+    Worker["Node/TS Worker Process (BullMQ Consumers)"]
+
+    Client --> Edge
+    Edge --> NextApp
+
+    subgraph Data["Data & Storage Layer"]
+        PG[("PostgreSQL (Source of Truth: Users, Products, Orders, Invoices, Ledger, Webhooks)")]
+        Redis[("Redis (Cache, TTL Holds, Rate Limits, Trending ZSET, BullMQ)")]
+        ES[("Elasticsearch (Lexical Search, Autocomplete, Facets, Logs)")]
+        Qdrant[("Qdrant (Product Embeddings, Payload Filters, Semantic Search)")]
+        S3[("S3 (Product Media, PDF Invoices)")]
+    end
+
+    NextApp <--> PG
+    NextApp <--> Redis
+    NextApp <--> ES
+    NextApp <--> Qdrant
+    NextApp <--> S3
+
+    subgraph Workers["BullMQ Background Jobs"]
+        WPay["Payment Webhook & Reconciliation"]
+        WNotif["Notifications (SMTP/API, SMS, WhatsApp)"]
+        WSearch["Search & Trending Indexer"]
+        WIngest["Qdrant Embedding & Sync Worker"]
+    end
+
+    Redis <--> Worker
+    Worker --> WPay
+    Worker --> WNotif
+    Worker --> WSearch
+    Worker --> WIngest
+    WPay <--> PG
+    WNotif --> S3
+    WSearch --> ES
+    WSearch --> Redis
+    WIngest <--> PG
+    WIngest --> Qdrant
+
+    subgraph External["External & AI Layer"]
+        Gateway["Payment Gateway (Stripe / Razorpay)"]
+        Channels["Email / SMS / WhatsApp Providers"]
+        MCP["AI / MCP Layer (Hybrid Retrieval, Tools, Guardrails)"]
+    end
+
+    NextApp <--> Gateway
+    WPay <--> Gateway
+    WNotif --> Channels
+    NextApp <--> MCP

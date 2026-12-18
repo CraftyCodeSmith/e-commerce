@@ -1,0 +1,16 @@
+flowchart LR
+    User["Shopper / Admin"]
+    API["Next.js Auth Route Handler"]
+    Redis[("D2: Redis (Rate Limits, Revoked JTI / Family)")]
+    PG[("D1: PostgreSQL (users, refresh_tokens, roles)")]
+
+    User -->|"1. Email + Password / OAuth Code"| API
+    API -->|"2. Check Attempt Limit"| Redis
+    API <-->|"3. Verify Argon2id Hash / Fetch Role"| PG
+    API -->|"4. Store Hashed Refresh Token + Family ID"| PG
+    API -->|"5. Access JWT + HttpOnly Refresh Cookie"| User
+
+    User -->|"6. Refresh Request (Cookie)"| API
+    API <-->|"7. Verify & Detect Reuse"| PG
+    API -->|"8. Rotate Token / Revoke Family on Reuse"| Redis
+    API -->|"9. New Access JWT + Rotated Cookie"| User
