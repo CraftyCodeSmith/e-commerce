@@ -8,6 +8,34 @@
       "when": 1797617792595,
       "tag": "0000_square_blindfold",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797670811326,
+      "tag": "0001_uneven_colonel_america",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797671679145,
+      "tag": "0002_loose_black_panther",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797671972226,
+      "tag": "0003_glorious_hedge_knight",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797675039832,
+      "tag": "0004_hesitant_nick_fury",
+      "breakpoints": true
     }
   ]
 }

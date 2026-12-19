@@ -1,7 +1,8 @@
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
-import * as schema from "./schema";
+import * as schema from "@/db/schema";
+import * as authSchema from "@/db/auth-schema";
 
 const {
   DATABASE_HOST,
@@ -24,4 +25,4 @@ const client = postgres({
   password: DATABASE_PASSWORD,
   max: 10,
 });
-export const db = drizzle(client, { schema });
+export const db = drizzle(client, { schema, ...authSchema });
