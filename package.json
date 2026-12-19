@@ -9,7 +9,9 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@getbrevo/brevo": "^6.4.0",
     "better-auth": "^1.7.30",
+    "bullmq": "^6.7.16",
     "drizzle-orm": "^0.45.4",
     "ioredis": "^6.2.0",
     "next": "16.5.3",
