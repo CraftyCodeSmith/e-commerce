@@ -35,6 +35,7 @@ export const products = pgTable(
     taxBps: integer("tax_bps").notNull(),
     remainingQty: integer("remaining_qty").notNull(),
     isActive: boolean("is_active").notNull().default(true),
+    imageS3Key: text("image_s3_key"),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

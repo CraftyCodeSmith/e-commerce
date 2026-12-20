@@ -1,36 +1,43 @@
-import { pingDatabase } from "@/db/health";
-import { checkRateLimit } from "@/lib/ratelimit";
-import { pingRedis } from "@/lib/redis-health";
-import { headers } from "next/headers";
-import { NextResponse } from "next/server";
+import { probeBullmq, probePostgres, probeRedis, probeSmtp } from "@/lib/health";
+
+const HARD_SERVICES = ["postgres", "redis", "bullmq"] as const;
 
 export async function GET() {
-    await headers();
-   const { allowed, retryAfterSeconds } = await checkRateLimit({
-        identifier: `health-check`,
-        capacity: 10,
-        refillRate: 1,
-        cost: 1,
-      });
-  
-   if (!allowed) {
-        return NextResponse.json(
-          { message: "Too many sign-in attempts. Please try again later." },
-          { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } }
-        );
-      }
-  const [database, redisOk] = await Promise.all([
-    pingDatabase(),
-    pingRedis(),
+  const checkedAt = new Date().toISOString();
+
+  const [postgres, redis, bullmq, smtp] = await Promise.allSettled([
+    probePostgres(),
+    probeRedis(),
+    probeBullmq(),
+    probeSmtp(),
   ]);
-  const isHealthy = database && redisOk;
 
-  console.log(
-    `Health check result: database=${database} redis=${redisOk} healthy=${isHealthy}`
+  const service = (
+    result: PromiseSettledResult<{ status: string; latencyMs?: number; error?: string }>,
+  ) => {
+    if (result.status === "fulfilled") return result.value;
+    return {
+      status: "down" as const,
+      error: result.reason instanceof Error ? result.reason.message : String(result.reason),
+    };
+  };
+
+  const services = {
+    postgres: service(postgres),
+    redis: service(redis),
+    bullmq: service(bullmq),
+    smtp: service(smtp),
+  };
+
+  const hardDown = HARD_SERVICES.some((name) => services[name].status === "down");
+  const healthy = !hardDown;
+
+  return Response.json(
+    {
+      status: healthy ? "ok" : "degraded",
+      services,
+      checkedAt,
+    },
+    { status: healthy ? 200 : 503 },
   );
-
-  return new Response(JSON.stringify({ isHealthy, database, redis: redisOk }), {
-    status: isHealthy ? 200 : 503,
-    headers: { "Content-Type": "application/json" },
-  });
 }

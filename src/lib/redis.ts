@@ -18,3 +18,7 @@ export const queueRedis =
 redis.on("error", (error) => {
   console.error("[Redis] Connection error:", error.message);
 });
+
+queueRedis.on("error", (error) => {
+  console.error("[queueRedis] Connection error:", error.message);
+});

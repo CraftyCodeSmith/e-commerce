@@ -2,7 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { getSafeCallbackPath, isAdmin } from "@/lib/auth-guards";
 
-const PROTECTED_PREFIXES = ["/account", "/admin", "/checkout"] as const;
+const PROTECTED_PREFIXES = [
+  "/account",
+  "/admin",
+  "/checkout",
+  "/orders",
+] as const;
 
 function isProtected(pathname: string): boolean {
   return PROTECTED_PREFIXES.some(
@@ -61,5 +66,11 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/login", "/account/:path*", "/admin/:path*", "/checkout/:path*"],
+  matcher: [
+    "/login",
+    "/account/:path*",
+    "/admin/:path*",
+    "/checkout/:path*",
+    "/orders/:path*",
+  ],
 };

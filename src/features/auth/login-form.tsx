@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { authClient } from "@/lib/auth-client"
 import { getSafeCallbackPath, isAdmin } from "@/lib/auth-guards"
+import { mergeGuestCartOnLogin } from "@/features/cart/actions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -113,6 +114,7 @@ export function LoginForm() {
       return
     }
 
+    await mergeGuestCartOnLogin()
     router.push(redirectTarget(data.user, callbackUrl))
     router.refresh()
   }
@@ -191,7 +193,8 @@ export function LoginForm() {
             </p>
             <button
               type="button"
-              onClick={() => {
+              onClick={async () => {
+                await mergeGuestCartOnLogin()
                 router.push(unverified.target)
                 router.refresh()
               }}
