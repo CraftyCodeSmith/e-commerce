@@ -13,6 +13,7 @@ import { productImageUrl } from "@/features/catalog/images"
 import type { CartItem } from "@/features/cart/schemas"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/use-toast"
+import Image from "next/image"
 
 type CartResponse = {
   items: CartItem[]
@@ -131,7 +132,7 @@ export default function CartPage() {
             key={item.skuId}
             className="flex gap-4 py-6"
           >
-            <img
+            <Image
               src={productImageUrl(item.imageS3Key)}
               alt={item.title ?? item.skuId}
               className="h-24 w-24 shrink-0 rounded-lg border border-zinc-200 object-cover dark:border-zinc-800"
