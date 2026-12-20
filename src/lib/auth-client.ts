@@ -1,6 +1,15 @@
 import { adminClient } from "better-auth/client/plugins"
-import { createAuthClient } from "better-auth/react" // make sure to import from better-auth/react
+import { createAuthClient } from "better-auth/react"
 
-export const authClient =  createAuthClient({
-plugins: [adminClient()]
+const publicUrl =
+  typeof process.env.NEXT_PUBLIC_BETTER_AUTH_URL === "string"
+    ? process.env.NEXT_PUBLIC_BETTER_AUTH_URL
+    : "";
+
+const appOrigin =
+  typeof window !== "undefined" ? window.location.origin : "";
+
+export const authClient = createAuthClient({
+  baseURL: publicUrl && publicUrl !== appOrigin ? publicUrl : undefined,
+  plugins: [adminClient()]
 })

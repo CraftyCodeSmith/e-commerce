@@ -86,3 +86,78 @@ export async function checkRateLimit({
     retryAfterSeconds: Math.ceil(retryAfterMs / 1000),
   };
 }
+
+/**
+ * Auth rate limit buckets (Redis-backed, shared across web replicas).
+ *
+ * Signup: 3/hour per IP, 5/hour per email.
+ * Password reset & resend verification: 3/15min per email, 10/hour per IP.
+ *
+ * Refill rates are tokens per second. `capacity` is the burst size.
+ */
+export const AUTH_RATE_LIMITS = {
+  signup: {
+    ip: { capacity: 3, refillRate: 3 / 3600 },
+    email: { capacity: 5, refillRate: 5 / 3600 },
+  },
+  reset: {
+    ip: { capacity: 10, refillRate: 10 / 3600 },
+    email: { capacity: 3, refillRate: 3 / 900 },
+  },
+  resendVerification: {
+    ip: { capacity: 10, refillRate: 10 / 3600 },
+    email: { capacity: 3, refillRate: 3 / 900 },
+  },
+} as const;
+
+export type AuthRateLimitKind = keyof typeof AUTH_RATE_LIMITS;
+
+interface RateLimitRejection {
+  allowed: false;
+  retryAfterSeconds: number;
+}
+
+interface RateLimitAccepted {
+  allowed: true;
+}
+
+/**
+ * Check every bucket for a kind/identifier pair. Returns the first rejection
+ * so the caller can return a single 429 with Retry-After.
+ */
+export async function checkAuthRateLimit({
+  kind,
+  ipIdentifier,
+  emailIdentifier,
+}: {
+  kind: AuthRateLimitKind;
+  ipIdentifier: string;
+  emailIdentifier?: string;
+}): Promise<RateLimitRejection | RateLimitAccepted> {
+  const rules = AUTH_RATE_LIMITS[kind];
+
+  const ipResult = await checkRateLimit({
+    identifier: ipIdentifier,
+    capacity: rules.ip.capacity,
+    refillRate: rules.ip.refillRate,
+    cost: 1,
+  });
+  if (!ipResult.allowed) {
+    return { allowed: false, retryAfterSeconds: ipResult.retryAfterSeconds };
+  }
+
+  if (emailIdentifier) {
+    const emailResult = await checkRateLimit({
+      identifier: emailIdentifier,
+      capacity: rules.email.capacity,
+      refillRate: rules.email.refillRate,
+      cost: 1,
+    });
+    if (!emailResult.allowed) {
+      return { allowed: false, retryAfterSeconds: emailResult.retryAfterSeconds };
+    }
+  }
+
+  return { allowed: true };
+}
+

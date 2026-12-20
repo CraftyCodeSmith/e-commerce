@@ -3,6 +3,7 @@ import postgres from "postgres";
 
 import * as schema from "@/db/schema";
 import * as authSchema from "@/db/auth-schema";
+import * as emailQueueSchema from "@/db/email-queue-schema";
 
 const {
   DATABASE_HOST,
@@ -25,4 +26,5 @@ const client = postgres({
   password: DATABASE_PASSWORD,
   max: 10,
 });
-export const db = drizzle(client, { schema, ...authSchema });
+export const db = drizzle(client, { schema, ...authSchema, ...emailQueueSchema });
+export { client as pgClient };

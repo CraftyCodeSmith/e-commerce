@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { SignOutButton } from "@/components/SignOutButton";
+import { ResendVerificationButton } from "@/components/ResendVerificationButton";
 import { requireAuth } from "@/lib/auth-utils";
 
 export default function AccountPage() {
@@ -29,12 +30,15 @@ async function AccountContent() {
         {session.user.email}
       </p>
       {!session.user.emailVerified && (
-        <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-          Your email is not verified. Some actions, like checkout, may be
-          restricted until you verify your email.
-        </p>
+        <div className="mt-4 space-y-3">
+          <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+            Your email is not verified. Some actions, like checkout, may be
+            restricted until you verify your email.
+          </p>
+          <ResendVerificationButton email={session.user.email ?? ""} />
+        </div>
       )}
-      {session.user.role === "admin" && (
+      {(session.user as { role?: string | null }).role === "admin" && (
         <a
           href="/admin"
           className="mt-4 inline-block text-sm font-medium text-zinc-900 underline dark:text-zinc-50"

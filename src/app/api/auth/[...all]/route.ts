@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { toNextJsHandler } from "better-auth/next-js";
-import { checkRateLimit } from "@/lib/ratelimit";
+import { checkRateLimit, checkAuthRateLimit } from "@/lib/ratelimit";
 import { redis } from "@/lib/redis";
+import { getClientIP } from "@/lib/ip";
 
 const MAX_FAILURES = 5;
 const LOCKOUT_SECONDS = 15 * 60;
@@ -18,14 +19,45 @@ function normalizeEmail(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-async function getSignInEmail(req: NextRequest): Promise<string | null> {
-  if (!req.nextUrl.pathname.endsWith("/sign-in/email")) return null;
+async function getBodyEmail(req: NextRequest): Promise<string | null> {
   try {
     const body = await req.clone().json();
     return normalizeEmail(body?.email);
   } catch {
     return null;
   }
+}
+
+async function getSignInEmail(req: NextRequest): Promise<string | null> {
+  if (!req.nextUrl.pathname.endsWith("/sign-in/email")) return null;
+  return getBodyEmail(req);
+}
+
+async function rateLimitForAuthPath(
+  req: NextRequest,
+): Promise<NextResponse | null> {
+  const pathname = req.nextUrl.pathname;
+  let kind: "signup" | "reset";
+  if (pathname.endsWith("/sign-up/email")) kind = "signup";
+  else if (pathname.endsWith("/request-password-reset")) kind = "reset";
+  else return null;
+
+  const ip = getClientIP(req.headers);
+  const email = await getBodyEmail(req);
+
+  const rejection = await checkAuthRateLimit({
+    kind,
+    ipIdentifier: `ip:${ip ?? "unknown"}`,
+    emailIdentifier: email ? `email:${email}` : undefined,
+  });
+
+  if (!rejection.allowed) {
+    return NextResponse.json(
+      { message: "Too many requests. Please try again later." },
+      { status: 429, headers: { "Retry-After": String(rejection.retryAfterSeconds) } },
+    );
+  }
+  return null;
 }
 
 async function isLocked(email: string): Promise<number> {
@@ -66,6 +98,9 @@ async function clearAuthState(email: string): Promise<void> {
 }
 
 export async function POST(req: NextRequest) {
+  const pathLimit = await rateLimitForAuthPath(req);
+  if (pathLimit) return pathLimit;
+
   const email = await getSignInEmail(req);
 
   if (email) {

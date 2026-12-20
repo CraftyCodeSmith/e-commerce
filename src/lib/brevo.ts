@@ -1,4 +1,3 @@
-import "server-only"; 
 
 export interface EmailRecipient {
   email: string;

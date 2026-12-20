@@ -47,6 +47,16 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/account", request.url));
   }
 
+  if (
+    pathname === "/checkout" || pathname.startsWith("/checkout/")
+  ) {
+    if (!session.user.emailVerified) {
+      const accountUrl = new URL("/account", request.url);
+      accountUrl.searchParams.set("unverified", "1");
+      return NextResponse.redirect(accountUrl);
+    }
+  }
+
   return NextResponse.next();
 }
 
