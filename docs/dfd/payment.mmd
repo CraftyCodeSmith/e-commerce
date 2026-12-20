@@ -1,0 +1,18 @@
+flowchart LR
+    Gateway["Payment Gateway"]
+    WebhookAPI["POST /api/webhooks/pay"]
+    PG[("D1: PostgreSQL (webhook_events, orders, payments, ledger_entries)")]
+    Redis[("D2: Redis (BullMQ)")]
+    Worker["P5: Payment & Ledger Worker"]
+
+    Gateway -->|"1. Signed Event (Raw Body)"| WebhookAPI
+    WebhookAPI -->|"2. Verify HMAC-SHA256"| WebhookAPI
+    WebhookAPI -->|"3. INSERT webhook_events ON CONFLICT DO NOTHING"| PG
+    WebhookAPI -.->|"4. Enqueue Settlement Job"| Redis
+    WebhookAPI -->|"5. 200 OK Fast Ack"| Gateway
+
+    Redis -->|"6. Consume Job"| Worker
+    Worker <-->|"7. Row-Lock Order & Confirm Reservation"| PG
+    Worker -->|"8. Append Balanced Debit/Credit Ledger Rows"| PG
+    Worker -.->|"9. Enqueue Invoice & Alert Job"| Redis
+    Worker <-->|"10. Periodic Poll for Stuck PENDING Orders"| Gateway

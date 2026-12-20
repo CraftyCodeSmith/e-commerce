@@ -1,0 +1,16 @@
+flowchart LR
+    User["Shopper / Admin"]
+    API["Next.js Auth Route Handler (Better Auth)"]
+    Redis[("D2: Redis (Rate Limits, Session Revocation)")]
+    PG[("D1: PostgreSQL (Better Auth: user, session, account, verification)")]
+
+    User -->|"1. Email + Password / OAuth Code"| API
+    API -->|"2. Check Attempt Limit"| Redis
+    API <-->|"3. Verify Credentials / Fetch Role"| PG
+    API -->|"4. Create Session (Better Auth store)"| PG
+    API -->|"5. Session Cookie / Token"| User
+
+    User -->|"6. Session Request"| API
+    API <-->|"7. Validate Session"| PG
+    API <-->|"8. Revoke on Logout / Reuse"| Redis
+    API -->|"9. New Session / Rotated Cookie"| User

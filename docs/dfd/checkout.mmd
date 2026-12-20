@@ -1,0 +1,15 @@
+flowchart LR
+    Shopper["Shopper"]
+    CheckoutAPI["POST /api/checkout"]
+    Redis[("D2: Redis (TTL Hold, Rate Limit)")]
+    PG[("D1: PostgreSQL (idempotency_keys, inventory_reservations, orders)")]
+    Gateway["Payment Gateway (Stripe / Razorpay)"]
+
+    Shopper -->|"1. Cart + Idempotency-Key"| CheckoutAPI
+    CheckoutAPI -->|"2. Check Rate Limit"| Redis
+    CheckoutAPI <-->|"3. Lookup / Insert Idempotency-Key"| PG
+    CheckoutAPI <-->|"4. Atomic Stock Decrement + HELD Row (expires_at)"| PG
+    CheckoutAPI -->|"5. Set Reservation TTL Key"| Redis
+    CheckoutAPI <-->|"6. Create Payment Intent"| Gateway
+    CheckoutAPI -->|"7. Save PENDING_PAYMENT + Price/Tax Snapshot"| PG
+    CheckoutAPI -->|"8. Return Intent / Order Ref"| Shopper

@@ -1,0 +1,22 @@
+flowchart LR
+    Admin["Store Admin"]
+    Shopper["Shopper / AI Client"]
+    PG[("D1: PostgreSQL (Catalog, Live Stock/Price)")]
+    Redis[("D2: Redis (BullMQ)")]
+    LLM["LLM / Embedding API"]
+    Qdrant[("D4: Qdrant (catalog_embeddings)")]
+    SyncWorker["P9: Qdrant Sync Worker"]
+    MCP["P8: RAG & MCP Route Handler"]
+
+    Admin -->|"1. Create / Update SKU"| PG
+    Admin -.->|"2. Enqueue Embed Job"| Redis
+    Redis -->|"3. Consume Job"| SyncWorker
+    SyncWorker <-->|"4. Fetch Product Text"| PG
+    SyncWorker <-->|"5. Generate Embedding"| LLM
+    SyncWorker -->|"6. Upsert Point (sku_id + Metadata)"| Qdrant
+
+    Shopper -->|"7. Prompt / Tool Call"| MCP
+    MCP <-->|"8. Embed Query"| LLM
+    MCP <-->|"9. Vector Search + Payload Filters"| Qdrant
+    MCP <-->|"10. Verify Live Stock & Price"| PG
+    MCP -->|"11. Structured Recommendations (Zod)"| Shopper

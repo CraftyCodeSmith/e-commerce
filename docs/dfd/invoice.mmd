@@ -1,0 +1,18 @@
+flowchart LR
+    Redis[("D2: Redis (BullMQ)")]
+    Worker["P6: Invoice & Notification Worker"]
+    PG[("D1: PostgreSQL (orders, invoices, notification_logs)")]
+    S3[("D5: S3 (PDF Invoices)")]
+    SMTP["Email (SMTP / API)"]
+    SMS["SMS / WhatsApp Provider"]
+    Shopper["Shopper"]
+
+    Redis -->|"1. Consume OrderPaid / OTP Job"| Worker
+    Worker <-->|"2. Fetch Order Snapshot & Opt-In Flags"| PG
+    Worker -->|"3. Render & Upload Immutable PDF"| S3
+    Worker -->|"4. Save Invoice Record (pdf_s3_key)"| PG
+    Worker -->|"5. Send Email (Receipt / PDF Link)"| SMTP
+    Worker -->|"6. Send SMS / WhatsApp Template"| SMS
+    SMTP -->|"7. Deliver Email"| Shopper
+    SMS -->|"8. Deliver Message"| Shopper
+    Worker -->|"9. Record Delivery Status / Retry State"| PG
