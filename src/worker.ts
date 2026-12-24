@@ -10,8 +10,9 @@
  */
 
 import { Worker, type Job } from "bullmq";
-import { emailDlqQueue } from "@/lib/queue";
+import { emailDlqQueue, inventoryExpiryQueue } from "@/lib/queue";
 import { queueRedis } from "@/lib/redis";
+import { expireExpiredHolds } from "@/features/inventory/expiry-service";
 import { pgClient } from "@/db/client";
 import {
   markEmailDeliveryAttempt,
@@ -174,6 +175,20 @@ worker.on("error", (error) => {
   console.error("[email-worker] worker error:", error);
 });
 
+const inventoryWorker = new Worker(
+  "inventory-expiry-queue",
+  async () => {
+    await expireExpiredHolds(new Date());
+  },
+  { connection: queueRedis },
+);
+
+void inventoryExpiryQueue.upsertJobScheduler(
+  "inventory-expiry-sweep",
+  { every: 60000 },
+  { name: "sweep", data: {} },
+);
+
 let shuttingDown = false;
 async function shutdown(signal: string) {
   if (shuttingDown) return;
@@ -181,6 +196,7 @@ async function shutdown(signal: string) {
   console.log(`[email-worker] received ${signal}, shutting down`);
   try {
     await worker.close();
+    await inventoryWorker.close();
   } catch (error) {
     console.error("[email-worker] error closing worker:", error);
   }

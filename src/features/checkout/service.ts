@@ -9,6 +9,7 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm"
 import type { CheckoutRequest } from "@/features/checkout/schemas"
 import { canonicalHash } from "@/features/checkout/schemas"
+import { scheduleHoldExpiry } from "@/lib/queue"
 
 const IDENT_TTL_MS = 24 * 3600 * 1000
 const RESERVATION_TTL_MS = 15 * 60 * 1000
@@ -218,13 +219,17 @@ export async function runCheckout(
         taxBps: p.taxBps,
         taxMinor: 0,
       })
-      await tx.insert(inventoryReservations).values({
-        orderId: order.id,
-        productId: p.id,
-        qty: item.qty,
-        status: "HELD",
-        expiresAt: reservationExpiresAt,
-      })
+      const [reservation] = await tx
+        .insert(inventoryReservations)
+        .values({
+          orderId: order.id,
+          productId: p.id,
+          qty: item.qty,
+          status: "HELD",
+          expiresAt: reservationExpiresAt,
+        })
+        .returning({ id: inventoryReservations.id })
+      await scheduleHoldExpiry(reservation.id, reservationExpiresAt)
     }
 
     const responseBody = {
