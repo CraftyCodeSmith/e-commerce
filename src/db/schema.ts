@@ -146,19 +146,28 @@ export const inventoryReservations = pgTable(
   ],
 );
 
-export const payments = pgTable("payments", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  orderId: uuid("order_id")
-    .notNull()
-    .references(() => orders.id),
-  provider: text("provider").notNull(),
-  providerIntentId: text("provider_intent_id").unique(),
-  status: varchar("status", { length: 32 }).notNull(),
-  amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const payments = pgTable(
+  "payments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id),
+    provider: text("provider").notNull(),
+    providerIntentId: text("provider_intent_id").unique(),
+    status: varchar("status", { length: 32 }).notNull(),
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "payments_status_check",
+      sql`${t.status} in ('INITIATED','CAPTURED','FAILED','REFUNDED')`,
+    ),
+  ],
+);
 
 export const webhookEvents = pgTable(
   "webhook_events",

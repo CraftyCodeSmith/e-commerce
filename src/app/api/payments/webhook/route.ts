@@ -31,7 +31,6 @@ export async function POST(request: Request): Promise<Response> {
         return NextResponse.json({ ok: true, duplicate: true }, { status: 200 })
       }
     }
-    console.error("webhook processing error", err)
-    return NextResponse.json({ ok: false, error: "internal error" }, { status: 200 })
+    return NextResponse.json({ ok: false, error: "internal error" }, { status: 500 })
   }
 }

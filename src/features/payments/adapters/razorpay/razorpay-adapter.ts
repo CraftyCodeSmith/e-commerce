@@ -159,6 +159,34 @@ export class RazorpayAdapter {
   async verifyWebhook(input: VerifyWebhookInput): Promise<VerifyWebhookOutput> {
     return verifyRazorpayWebhook(input.rawBody, input.signatureHeader, input.webhookSecret)
   }
+
+  async getPayment(providerIntentId: string): Promise<{ status: string; amountMinor?: number; currency?: string }> {
+    try {
+      const response = await this.client.request<{
+        id: string
+        status: string
+        amount: number
+        currency: string
+      }>({
+        method: "GET",
+        path: `/payments/${encodeURIComponent(providerIntentId)}`,
+      })
+      if (response.status < 200 || response.status >= 300) {
+        throw toGatewayError(response.status, response.data)
+      }
+      const data = response.data
+      return { status: data.status, amountMinor: data.amount, currency: data.currency }
+    } catch (err) {
+      if (err instanceof GatewayError) throw err
+      throw new GatewayError({
+        message: err instanceof Error ? err.message : "provider unavailable",
+        code: "provider_unavailable",
+        provider: "razorpay",
+        isRetryable: true,
+        cause: err,
+      })
+    }
+  }
 }
 
 export function createRazorpayAdapter(client?: RazorpayClient): RazorpayAdapter {

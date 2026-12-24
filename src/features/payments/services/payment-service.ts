@@ -5,9 +5,11 @@ import {
   deleteIdempotencyRecord,
   getIdempotencyRecord,
   hashRequest,
-  recordWebhookEvent,
+  recordWebhookEventGlobal,
+  removeWebhookEvent,
   saveIdempotencyRecord,
 } from "../repositories"
+import { enqueuePaymentJob } from "../payment-worker"
 
 const ORDERS_SCOPE = "razorpay:orders"
 const REFUNDS_SCOPE = "razorpay:refunds"
@@ -62,9 +64,26 @@ if (record) {
     async verifyWebhook(input) {
       const output = await port.verifyWebhook(input)
       const hash = hashRequest(input.rawBody instanceof Buffer ? input.rawBody.toString("utf8") : input.rawBody)
-      const inserted = await recordWebhookEvent("razorpay", output.providerEventId, hash)
+      const inserted = await recordWebhookEventGlobal("razorpay", output.providerEventId, hash)
       if (!inserted) {
         throw webhookDuplicateError("duplicate webhook event")
+      }
+      if (output.eventType === "payment.captured" || output.eventType === "payment.failed") {
+        try {
+          await enqueuePaymentJob({
+            providerEventId: output.providerEventId,
+            eventType: output.eventType,
+            providerPaymentId: output.paymentId ?? "",
+            orderId: output.intentId ?? "",
+            amountMinor: output.amountMinor ?? 0,
+            currency: output.currency ?? "",
+          })
+        } catch (err) {
+          // Enqueue failed: do not leave a committed dedup row behind, so the
+          // provider can safely retry the delivery.
+          await removeWebhookEvent("razorpay", output.providerEventId).catch(() => {})
+          throw err
+        }
       }
       return output
     },

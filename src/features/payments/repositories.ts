@@ -13,7 +13,17 @@ export type IdempotencyRecord = {
 }
 
 export function hashRequest(payload: unknown): string {
-  const canonical = JSON.stringify(payload, Object.keys(payload as object).sort())
+  function canonicalize(value: unknown): string {
+    if (Array.isArray(value)) {
+      return "[" + value.map(canonicalize).join(",") + "]"
+    }
+    if (value !== null && typeof value === "object") {
+      const keys = Object.keys(value as object).sort()
+      return "{" + keys.map((k) => JSON.stringify(k) + ":" + canonicalize((value as Record<string, unknown>)[k])).join(",") + "}"
+    }
+    return JSON.stringify(value)
+  }
+  const canonical = canonicalize(payload)
   return crypto.createHash("sha256").update(canonical).digest("hex")
 }
 
@@ -48,13 +58,13 @@ export async function saveIdempotencyRecord(
       scope,
       key,
       requestHash,
-      responseSnapshot: responseSnapshot as never,
+      responseSnapshot: responseSnapshot,
       expiresAt,
     })
     .onConflictDoNothing()
 }
 
-export async function recordWebhookEvent(
+export async function recordWebhookEventGlobal(
   provider: string,
   eventId: string,
   payloadHash: string,
@@ -64,11 +74,22 @@ export async function recordWebhookEvent(
       provider,
       eventId,
       payloadHash,
-    })
-    return true
-  } catch {
-    return false
+    });
+    return true;
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") {
+      return false;
+    }
+    throw error;
   }
+}
+
+export async function removeWebhookEvent(
+  provider: string,
+  eventId: string,
+): Promise<void> {
+  await db.delete(webhookEvents)
+    .where(and(eq(webhookEvents.provider, provider), eq(webhookEvents.eventId, eventId)))
 }
 
 export async function deleteIdempotencyRecord(scope: string, key: string): Promise<void> {

@@ -12,8 +12,11 @@
 import { Worker, type Job } from "bullmq";
 import { emailDlqQueue, inventoryExpiryQueue } from "@/lib/queue";
 import { queueRedis } from "@/lib/redis";
-import { expireExpiredHolds } from "@/features/inventory/expiry-service";
+import { processPaymentJob } from "@/features/payments/payment-worker";
 import { pgClient } from "@/db/client";
+import { reconcileStuckOrders } from "@/features/payments/reconciliation-service";
+import { paymentQueue } from "@/lib/queue";
+import { expireExpiredHolds } from "@/features/inventory/expiry-service";
 import {
   markEmailDeliveryAttempt,
   markEmailDeliverySent,
@@ -28,6 +31,7 @@ import {
   renderPasswordChanged,
 } from "@/lib/email-templates";
 import type { EmailJobPayload } from "@/lib/email-jobs";
+import type { PaymentJobPayload } from "@/lib/queue";
 
 const MAX_ATTEMPTS = 3;
 
@@ -189,16 +193,35 @@ void inventoryExpiryQueue.upsertJobScheduler(
   { name: "sweep", data: {} },
 );
 
+const paymentWorker = new Worker<PaymentJobPayload>(
+  "payment-queue",
+  async (job) => {
+    if (job.name === "reconcile") {
+      await reconcileStuckOrders({ limit: 100 });
+      return;
+    }
+    await processPaymentJob(job);
+  },
+  { connection: queueRedis },
+);
+
+void paymentQueue.upsertJobScheduler(
+  "reconcile-sweep",
+  { every: 300000 },
+  { name: "reconcile", data: {} },
+);
+
 let shuttingDown = false;
 async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`[email-worker] received ${signal}, shutting down`);
+  console.log(`[worker] received ${signal}, shutting down`);
   try {
     await worker.close();
     await inventoryWorker.close();
+    await paymentWorker.close();
   } catch (error) {
-    console.error("[email-worker] error closing worker:", error);
+    console.error("[worker] error closing worker:", error);
   }
   try {
     await queueRedis.quit();
@@ -210,11 +233,11 @@ async function shutdown(signal: string) {
   } catch (error) {
     console.error("[email-worker] error closing pg client:", error);
   }
-  console.log("[email-worker] shutdown complete");
+  console.log("[worker] shutdown complete");
   process.exit(0);
 }
 
 process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 
-console.log("[email-worker] started consuming email-queue");
+console.log("[worker] started");

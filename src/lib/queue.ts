@@ -30,6 +30,26 @@ export const inventoryExpiryQueue = new Queue("inventory-expiry-queue", {
   },
 });
 
+export const paymentQueue = new Queue("payment-queue", {
+  connection: queueRedis,
+  defaultJobOptions: {
+    attempts: 3,
+    backoff: { type: "exponential", delay: 2000 },
+    removeOnComplete: { count: 1000 },
+    removeOnFail: { count: 500, age: 3600 },
+  },
+});
+
+export type PaymentJobPayload = {
+  providerEventId: string;
+  eventType: "payment.captured" | "payment.failed";
+  providerPaymentId: string;
+  orderId: string;
+  amountMinor: number;
+  currency: string;
+  feeMinor?: number;
+};
+
 export async function scheduleHoldExpiry(
   reservationId: string,
   expiresAt: Date,
