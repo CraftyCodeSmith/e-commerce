@@ -3,9 +3,12 @@ import { db } from "./client";
 
 export async function pingDatabase(timeoutMs = 2000): Promise<boolean> {
   try {
-    await db.execute(sql`select 1`);
-    return true;
+    await Promise.race([
+      db.execute(sql`select 1`),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), timeoutMs)),
+    ])
+    return true
   } catch {
-    return false;
+    return false
   }
 }

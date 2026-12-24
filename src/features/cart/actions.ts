@@ -16,13 +16,58 @@ import type { Cart, CartItem } from "@/features/cart/schemas"
 import { addToCartSchema, updateCartItemSchema } from "@/features/cart/schemas"
 import { getServerSession } from "@/lib/auth-utils"
 
+const isProduction = process.env.NODE_ENV === "production"
+
 type ActionResult =
   | { ok: true; cart: Cart }
   | { ok: false; error: string }
 
+export type CartState = {
+  token: string | null
+  cart: Cart
+  isGuest: boolean
+  userId: string | null
+}
+
 async function getGuestToken(): Promise<string | null> {
   const cookieStore = await cookies()
   return cookieStore.get("guest_token")?.value ?? null
+}
+
+export async function ensureGuestToken(): Promise<{ token: string }> {
+  const cookieStore = await cookies()
+  let token = cookieStore.get("guest_token")?.value
+  if (!token) {
+    token = crypto.randomUUID()
+    cookieStore.set("guest_token", token, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 30 * 24 * 60 * 60,
+      ...(isProduction ? { secure: true } : {}),
+    })
+  }
+  return { token }
+}
+
+export async function getCartState(): Promise<CartState> {
+  const session = await getServerSession()
+  if (session) {
+    const cart = asCart(await getUserCart(session.user.id))
+    return { token: null, cart, isGuest: false, userId: session.user.id }
+  }
+
+  const token = await getGuestToken()
+  if (!token) {
+    return { token: null, cart: emptyCart(), isGuest: true, userId: null }
+  }
+
+  const cart = asCart(await getGuestCart(token))
+  return { token, cart, isGuest: true, userId: null }
+}
+
+function emptyCart(): Cart {
+  return { items: [], updatedAt: new Date().toISOString() }
 }
 
 function asCart(cart: unknown): Cart {
@@ -79,18 +124,7 @@ function snapshotFromProduct(product: Awaited<ReturnType<typeof getProductBySkuI
 
 export async function getCart(): Promise<ActionResult> {
   try {
-    const session = await getServerSession()
-    if (session) {
-      const cart = asCart(await getUserCart(session.user.id))
-      return { ok: true, cart }
-    }
-
-    const token = await getGuestToken()
-    if (!token) {
-      return { ok: true, cart: { items: [], updatedAt: new Date().toISOString() } }
-    }
-
-    const cart = asCart(await getGuestCart(token))
+    const { cart } = await getCartState()
     return { ok: true, cart }
   } catch {
     return { ok: false, error: "Unable to load cart" }
@@ -122,11 +156,7 @@ export async function addToCart(input: unknown): Promise<ActionResult> {
       return { ok: true, cart }
     }
 
-    const token = await getGuestToken()
-    if (!token) {
-      return { ok: false, error: "Guest token missing" }
-    }
-
+    const { token } = await ensureGuestToken()
     const cart = asCart(await getGuestCart(token))
     upsertItem(cart.items, { skuId, qty }, snapshot)
     cart.updatedAt = now
@@ -160,11 +190,7 @@ export async function updateCartItem(input: unknown): Promise<ActionResult> {
       return { ok: true, cart }
     }
 
-    const token = await getGuestToken()
-    if (!token) {
-      return { ok: false, error: "Guest token missing" }
-    }
-
+    const { token } = await ensureGuestToken()
     const cart = asCart(await getGuestCart(token))
     const existing = cart.items.find((i) => i.skuId === skuId)
     if (!existing) {
@@ -198,11 +224,7 @@ export async function removeFromCart(input: unknown): Promise<ActionResult> {
       return { ok: true, cart }
     }
 
-    const token = await getGuestToken()
-    if (!token) {
-      return { ok: false, error: "Guest token missing" }
-    }
-
+    const { token } = await ensureGuestToken()
     const cart = asCart(await getGuestCart(token))
     cart.items = cart.items.filter((i) => i.skuId !== skuId)
     cart.updatedAt = now
@@ -224,11 +246,7 @@ export async function clearCart(): Promise<ActionResult> {
       return { ok: true, cart }
     }
 
-    const token = await getGuestToken()
-    if (!token) {
-      return { ok: true, cart }
-    }
-
+    const { token } = await ensureGuestToken()
     await setGuestCart(token, cart)
     return { ok: true, cart }
   } catch {

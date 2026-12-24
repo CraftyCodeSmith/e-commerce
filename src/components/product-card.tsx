@@ -4,10 +4,7 @@ import { useState } from "react"
 
 import Link from "next/link"
 
-import { useQueryClient } from "@tanstack/react-query"
-
 import { addToCart } from "@/features/cart/actions"
-import { productImageUrl } from "@/features/catalog/images"
 import type { Product } from "@/features/catalog/schemas"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/use-toast"
@@ -21,9 +18,16 @@ import {
 } from "@/components/ui/card"
 import Image from "next/image"
 
-export function ProductCard({ product }: { product: Product }) {
+import { productImageUrl } from "@/features/catalog/images"
+
+export function ProductCard({
+  product,
+  imageUrl,
+}: {
+  product: Product
+  imageUrl?: string
+}) {
   const { toast } = useToast()
-  const queryClient = useQueryClient()
   const [adding, setAdding] = useState(false)
 
   const handleAdd = async () => {
@@ -32,7 +36,6 @@ export function ProductCard({ product }: { product: Product }) {
       const result = await addToCart({ skuId: product.skuId, qty: 1 })
       if (result.ok) {
         toast({ description: `Added ${product.title} to cart` })
-        queryClient.invalidateQueries({ queryKey: ["cart"] })
       } else {
         toast({ description: result.error ?? "Failed to add to cart" })
       }
@@ -53,7 +56,7 @@ export function ProductCard({ product }: { product: Product }) {
       <CardContent className="relative flex-1 min-h-40 bg-white dark:bg-zinc-950 border-b">
         <Link href={`/catalog/${product.skuId}`} className="absolute inset-0">
           <Image
-            src={productImageUrl(product.imageS3Key)}
+            src={imageUrl ?? productImageUrl(product.imageS3Key)}
             alt={product.title}
             className="h-full w-full object-contain p-4"
           />

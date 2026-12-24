@@ -32,45 +32,65 @@ All HTTP error responses use a consistent envelope:
 
 ## 2. Endpoints
 
-### `POST /api/checkout`
+## 2. Endpoints
 
-Creates an order, holds inventory, and initiates a payment intent.
+### Checkout (Server Action)
 
-**Headers**
-| Header | Required | Description |
-|---|---|---|
-| `Authorization: Bearer <session-token>` | Yes | Better Auth session token. |
-| `Idempotency-Key: <uuid>` | Yes | Idempotency key; duplicate keys with matching request hash return the stored response snapshot. |
-| `Content-Type: application/json` | Yes | — |
+Checkout is exposed as a Next.js Server Action (`checkoutAction` in
+`src/features/checkout/actions.ts`), not an HTTP endpoint. The cart page and
+checkout form invoke it directly; there is no `POST /api/checkout` route.
 
-**Request Body**
-```json
+**Request**
+```ts
 {
-  "items": [{ "skuId": "uuid", "qty": 1 }],
-  "currency": "INR"
+  idempotencyKey: string,   // uuid, unique per checkout attempt
+  items: [{ skuId: string, qty: number }],  // qty positive integer, non-empty
+  currency?: string,         // 3 letters, defaults to "INR"
+}
+```
+`skuId` is the public product SKU (never the internal `productId`). Duplicate
+`skuId` lines are summed before hashing so retries are stable.
+
+**Success**
+```ts
+{
+  ok: true,
+  replay: boolean,
+  orderId: string,
+  status: "PENDING_PAYMENT",
+  currency: string,
+  subtotalMinor: number,
+  taxMinor: number,
+  totalMinor: number,
+  itemCount: number,
+  reservationExpiresAt: string,  // ISO string
 }
 ```
 
-**Responses**
-
-| Status | Description |
+**Errors** (`{ ok: false, error: { code, message, retryAfterSeconds?, details? } }`)
+| Code | Meaning |
 |---|---|
-| `201 Created` | Order created, inventory reserved, payment intent initiated. |
-| `409 Conflict` | Out of stock, or idempotency key replayed with a mutated payload (hash mismatch). |
-| `422 Unprocessable Entity` | Zod validation error on request body. |
-| `429 Too Many Requests` | Rate limit exceeded. |
+| `UNAUTHENTICATED` | No session |
+| `EMAIL_NOT_VERIFIED` | Session email not verified |
+| `VALIDATION_ERROR` | Invalid request body |
+| `IDEMPOTENCY_KEY_INVALID` | Missing or malformed idempotency key |
+| `IDEMPOTENCY_CONFLICT` | Reused key with a different payload hash |
+| `PRODUCT_UNAVAILABLE` | One or more SKUs missing/inactive |
+| `INSUFFICIENT_STOCK` | Not enough stock for one or more lines |
+| `RATE_LIMITED` | Per-user or per-IP limit exceeded |
+| `INTERNAL_ERROR` | Unexpected failure |
 
-**Success body (example)**
-```json
-{
-  "orderId": "uuid",
-  "status": "PENDING_PAYMENT",
-  "total_minor": 29900,
-  "currency": "INR",
-  "paymentIntentId": "pi_...",
-  "reservationExpiresAt": "2026-..."
-}
-```
+Pricing is re-read from the database; client prices are not trusted. Tax stays 0
+(total equals subtotal). No payment intent is created — payment intent creation
+is deferred. Stock is reserved for 15 minutes and idempotency rows live for 24
+hours under the scope `checkout:${userId}`.
+
+Retained HTTP routes: `/api/auth/[...all]` (Better Auth), `/api/payments/webhook`
+(Razorpay HMAC), `/api/health`.
+
+Removed routes: `/api/cart`, `/api/checkout`, `/api/catalog`, `/api/catalog/[skuId]`,
+`/api/catalog/categories`, `/api/auth/resend-verification`. Catalog and cart are
+served by Server Components / Server Actions instead.
 
 ---
 

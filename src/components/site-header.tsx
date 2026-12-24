@@ -1,29 +1,14 @@
-"use client"
-
 import Link from "next/link"
 
-import { useQuery } from "@tanstack/react-query"
-
-import { authClient } from "@/lib/auth-client"
+import { getCartState } from "@/features/cart/actions"
+import { getServerSession } from "@/lib/auth-utils"
 import { Button } from "@/components/ui/button"
+import { SignOutButton } from "@/components/SignOutButton"
 
-async function fetchCart() {
-  const res = await fetch("/api/cart", { cache: "no-store" })
-  if (!res.ok) throw new Error("Failed to load cart")
-  return res.json()
-}
-
-export function SiteHeader() {
-  const { data: cart } = useQuery({
-    queryKey: ["cart"],
-    queryFn: fetchCart,
-    staleTime: 5_000,
-  })
-
-  const count =
-    cart?.items?.reduce((sum: number, item: { qty: number }) => sum + item.qty, 0) ?? 0
-
-  const { data: session } = authClient.useSession()
+export default async function SiteHeader() {
+  const session = await getServerSession()
+  const { cart } = await getCartState()
+  const count = cart.items.reduce((sum, item) => sum + item.qty, 0)
 
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/80 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/80">
@@ -66,13 +51,7 @@ export function SiteHeader() {
                   Account
                 </Button>
               </Link>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => authClient.signOut()}
-              >
-                Sign out
-              </Button>
+              <SignOutButton />
             </>
           ) : (
             <>

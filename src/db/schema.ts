@@ -50,6 +50,9 @@ export const idempotencyKeys = pgTable(
     key: text("key").notNull(),
     requestHash: text("request_hash").notNull(),
     responseSnapshot: jsonb("response_snapshot"),
+    statusCode: integer("status_code"),
+    responseBody: jsonb("response_body"),
+    status: varchar("status", { length: 16 }).notNull().default("PENDING"),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -58,6 +61,10 @@ export const idempotencyKeys = pgTable(
   (t) => [
     primaryKey({ columns: [t.scope, t.key] }),
     index("idx_idempotency_expires").on(t.expiresAt),
+    check(
+      "idempotency_status_check",
+      sql`${t.status} in ('PENDING','COMPLETE')`,
+    ),
   ],
 );
 
@@ -71,6 +78,7 @@ export const orders = pgTable(
     subtotalMinor: bigint("subtotal_minor", { mode: "number" }).notNull(),
     taxMinor: bigint("tax_minor", { mode: "number" }).notNull(),
     totalMinor: bigint("total_minor", { mode: "number" }).notNull(),
+    snapshot: jsonb("snapshot").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

@@ -28,7 +28,7 @@ export const notificationLogs = pgTable("notification_logs", {
 	attempts: integer().default(0).notNull(),
 	lastError: text("last_error"),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-}, (table) => [
+}, () => [
 	check("notification_channel_check", sql`(channel)::text = ANY ((ARRAY['EMAIL'::character varying, 'SMS'::character varying, 'WHATSAPP'::character varying])::text[])`),
 	check("notification_status_check", sql`(status)::text = ANY ((ARRAY['QUEUED'::character varying, 'SENT'::character varying, 'FAILED'::character varying])::text[])`),
 ]);

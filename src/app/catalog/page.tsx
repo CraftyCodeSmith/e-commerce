@@ -1,14 +1,13 @@
-"use client"
+import Link from "next/link"
 
-import { useCallback, useState } from "react"
-
-import { useQuery, useQueryClient } from "@tanstack/react-query"
-
+import { catalogQuerySchema } from "@/features/catalog/schemas"
+import type { CatalogQuery } from "@/features/catalog/schemas"
+import { listCategories, listProducts } from "@/features/catalog/repositories"
+import { productImageUrl } from "@/features/catalog/images"
 import { ProductCard } from "@/components/product-card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import type { ProductList } from "@/features/catalog/schemas"
 
 const SORTS = [
   { value: "newest", label: "Newest" },
@@ -17,99 +16,40 @@ const SORTS = [
   { value: "title_asc", label: "Title: A-Z" },
 ] as const
 
-async function fetchProducts({
-  category,
-  search,
-  sort,
-  page,
-}: {
-  category?: string
-  search?: string
-  sort: string
-  page: number
-}) {
-  const params = new URLSearchParams({ page: String(page), sort })
-  if (category) params.set("category", category)
-  if (search) params.set("search", search)
-  const res = await fetch(`/api/catalog?${params}`, { cache: "no-store" })
-  if (!res.ok) throw new Error("Failed to load products")
-  return res.json()
+function buildHref(query: CatalogQuery): string {
+  const params = new URLSearchParams()
+  params.set("sort", query.sort)
+  params.set("page", String(query.page))
+  params.set("limit", String(query.limit))
+  if (query.category) params.set("category", query.category)
+  if (query.search) params.set("search", query.search)
+  return `/catalog?${params.toString()}`
 }
 
-export default function CatalogPage() {
-  const queryClient = useQueryClient()
-  const [category, setCategory] = useState("")
-  const [search, setSearch] = useState("")
-  const [sort, setSort] = useState("newest")
-  const [page, setPage] = useState(1)
-  const [isLoadingMore, setIsLoadingMore] = useState(false)
-
-  const { data: categoriesData } = useQuery({
-    queryKey: ["catalog-categories"],
-    queryFn: async () => {
-      const res = await fetch("/api/catalog/categories", { cache: "no-store" })
-      if (!res.ok) throw new Error("Failed to load categories")
-      return res.json() as Promise<{ categories: string[] }>
-    },
+export default async function CatalogPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string; search?: string; sort?: string; page?: string; limit?: string }>
+}) {
+  const params = await searchParams
+  const parsed = catalogQuerySchema.safeParse({
+    category: params.category,
+    search: params.search,
+    sort: params.sort,
+    page: params.page,
+    limit: params.limit,
   })
-  const categories = categoriesData?.categories ?? []
+  const query: CatalogQuery = parsed.success
+    ? parsed.data
+    : { category: undefined, search: undefined, sort: "newest", page: 1, limit: 20 }
 
-  const query = useQuery({
-    queryKey: ["catalog", { category, search, sort }],
-    queryFn: () => fetchProducts({ category, search, sort, page: 1 }),
-  })
+  const [categories, data] = await Promise.all([
+    listCategories(),
+    listProducts(query),
+  ])
 
-  const data = query.data as ProductList | undefined
-  const products = data?.products ?? []
-  const hasMore = Boolean(data?.hasMore)
-
-  const loadMore = useCallback(async () => {
-    if (!hasMore || isLoadingMore) return
-    setIsLoadingMore(true)
-    try {
-      const more = await fetchProducts({
-        category,
-        search,
-        sort,
-        page: page + 1,
-      })
-      queryClient.setQueryData<ProductList>(
-        ["catalog", { category, search, sort }],
-        (old) => {
-          if (!old) return old
-          return {
-            products: [...old.products, ...more.products],
-            hasMore: more.hasMore,
-          }
-        },
-      )
-      setPage(page + 1)
-    } finally {
-      setIsLoadingMore(false)
-    }
-  }, [category, search, sort, page, hasMore, isLoadingMore, queryClient])
-
-  const setCategoryFilter = (value: string) => {
-    setCategory(value)
-    setPage(1)
-  }
-
-  const setSearchFilter = (value: string) => {
-    setSearch(value)
-    setPage(1)
-  }
-
-  const setSortFilter = (value: string) => {
-    setSort(value)
-    setPage(1)
-  }
-
-  const resetFilters = () => {
-    setCategory("")
-    setSearch("")
-    setSort("newest")
-    setPage(1)
-  }
+  const products = data.products
+  const hasMore = data.hasMore
 
   return (
     <div className="flex flex-col flex-1 bg-zinc-50 dark:bg-black">
@@ -123,13 +63,13 @@ export default function CatalogPage() {
           </p>
         </div>
 
-        <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <form action="" method="GET" className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="flex flex-col gap-1">
             <Label htmlFor="search">Search</Label>
             <Input
               id="search"
-              value={search}
-              onChange={(e) => setSearchFilter(e.target.value)}
+              defaultValue={query.search ?? ""}
+              name="search"
               placeholder="Search products..."
             />
           </div>
@@ -137,8 +77,8 @@ export default function CatalogPage() {
             <Label htmlFor="category">Category</Label>
             <select
               id="category"
-              value={category}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              name="category"
+              defaultValue={query.category ?? ""}
               className="h-10 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950"
             >
               <option value="">All categories</option>
@@ -153,8 +93,8 @@ export default function CatalogPage() {
             <Label htmlFor="sort">Sort</Label>
             <select
               id="sort"
-              value={sort}
-              onChange={(e) => setSortFilter(e.target.value)}
+              name="sort"
+              defaultValue={query.sort}
               className="h-10 w-full rounded-md border border-zinc-300 bg-white px-3 text-sm dark:border-zinc-700 dark:bg-zinc-950"
             >
               {SORTS.map((s) => (
@@ -165,56 +105,43 @@ export default function CatalogPage() {
             </select>
           </div>
           <div className="flex items-end">
-            <Button variant="outline" onClick={resetFilters}>
+            <Button type="submit">Filter</Button>
+            <Link
+              href="/catalog"
+              className="mt-8 ml-2 text-xs text-zinc-500 dark:text-zinc-400 hover:underline"
+            >
               Reset filters
-            </Button>
+            </Link>
           </div>
-        </div>
+        </form>
 
-        {query.isPending && (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-72 animate-pulse rounded-xl bg-zinc-200 dark:bg-zinc-900"
-              />
-            ))}
-          </div>
-        )}
-
-        {!query.isPending && query.error && (
-          <p className="text-red-500 dark:text-red-400">
-            Failed to load products. Please try again.
-          </p>
-        )}
-
-        {!query.isPending && !query.error && products.length === 0 && (
+        {products.length === 0 && (
           <div className="rounded-xl border border-zinc-200 bg-white p-10 text-center dark:border-zinc-800 dark:bg-zinc-950">
             <p className="text-zinc-600 dark:text-zinc-300">
               No products match your filters.
             </p>
-            <Button variant="link" className="mt-2" onClick={resetFilters}>
-              Clear filters
-            </Button>
           </div>
         )}
 
-        {!query.isPending && !query.error && products.length > 0 && (
+        {products.length > 0 && (
           <>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {products.map((product) => (
-                <ProductCard key={product.skuId} product={product} />
+                <ProductCard
+                  key={product.skuId}
+                  product={product}
+                  imageUrl={productImageUrl(product.imageS3Key)}
+                />
               ))}
             </div>
             {hasMore && (
               <div className="mt-8 flex justify-center">
-                <Button
-                  variant="outline"
-                  disabled={isLoadingMore}
-                  onClick={loadMore}
+                <Link
+                  href={buildHref({ ...query, page: query.page + 1 })}
+                  className="inline-flex items-center justify-center gap-2"
                 >
-                  {isLoadingMore ? "Loading..." : "Load more"}
-                </Button>
+                  <Button variant="outline">Load more</Button>
+                </Link>
               </div>
             )}
           </>

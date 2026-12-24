@@ -8,6 +8,7 @@ import { z } from "zod"
 import { authClient } from "@/lib/auth-client"
 import { getSafeCallbackPath, isAdmin } from "@/lib/auth-guards"
 import { mergeGuestCartOnLogin } from "@/features/cart/actions"
+import { resendVerificationAction } from "@/features/auth/actions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -202,29 +203,33 @@ export function LoginForm() {
             >
               Continue
             </button>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  const response = await fetch("/api/auth/resend-verification", {
-                    method: "POST",
-                  })
-                  if (response.status === 429) {
-                    toast({ description: "Too many resend requests. Please try again later." })
-                    return
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const result = await resendVerificationAction()
+                    if (result.ok) {
+                      setUnverified((prev) =>
+                        prev ? { ...prev, target: prev.target } : null,
+                      )
+                      toast({ description: "Verification email resent." })
+                    } else if (result.retryAfterSeconds) {
+                      toast({
+                        description:
+                          "Too many resend requests. Please try again later.",
+                      })
+                    } else {
+                      toast({
+                        description:
+                          result.error ?? "Unable to resend verification email.",
+                      })
+                    }
+                  } catch {
+                    toast({
+                      description: "Unable to resend verification email.",
+                    })
                   }
-                  if (!response.ok) {
-                    toast({ description: "Unable to resend verification email." })
-                    return
-                  }
-                  setUnverified((prev) =>
-                    prev ? { ...prev, target: prev.target } : null
-                  )
-                  toast({ description: "Verification email resent." })
-                } catch {
-                  toast({ description: "Unable to resend verification email." })
-                }
-              }}
+                }}
               className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200 dark:hover:bg-amber-900"
             >
               Resend verification email

@@ -1,12 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
-
-import { useParams } from "next/navigation"
-import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
 
 import { addToCart } from "@/features/cart/actions"
-import { productImageUrl } from "@/features/catalog/images"
 import type { Product } from "@/features/catalog/schemas"
 import { Button } from "@/components/ui/button"
 import { useToast } from "@/components/ui/use-toast"
@@ -20,67 +16,28 @@ import {
 } from "@/components/ui/card"
 import Image from "next/image"
 
-async function fetchProduct(skuId: string) {
-  const res = await fetch(`/api/catalog/${encodeURIComponent(skuId)}`, {
-    cache: "no-store",
-  })
-  if (!res.ok) throw new Error("Product not found")
-  return res.json()
+type CatalogDetailContentProps = {
+  product: Product
+  imageUrl: string
 }
 
-export function CatalogDetailContent() {
+export function CatalogDetailContent({ product, imageUrl }: CatalogDetailContentProps) {
   const { toast } = useToast()
-  const queryClient = useQueryClient()
-  const [skuId, setSkuId] = useState<string | null>(null)
   const [qty, setQty] = useState(1)
-  const paramsPromise = useParams()
-
-  useEffect(() => {
-    ;(async () => {
-      const { skuId: param } = await paramsPromise
-      setSkuId(typeof param === "string" ? param : null)
-    })()
-  }, [paramsPromise])
-
-  const query = useQuery({
-    queryKey: ["product", skuId],
-    queryFn: () => fetchProduct(skuId!),
-    enabled: !!skuId,
-  })
-
-  const product = query.data as Product | undefined
+  const [adding, setAdding] = useState(false)
 
   const handleAddToCart = async () => {
-    if (!product) return
-    const result = await addToCart({ skuId: product.skuId, qty })
-    if (result.ok) {
-      toast({ description: `Added ${qty} × ${product.title} to cart` })
-      queryClient.invalidateQueries({ queryKey: ["cart"] })
-    } else {
-      toast({ description: result.error ?? "Failed to add to cart" })
+    setAdding(true)
+    try {
+      const result = await addToCart({ skuId: product.skuId, qty })
+      if (result.ok) {
+        toast({ description: `Added ${qty} × ${product.title} to cart` })
+      } else {
+        toast({ description: result.error ?? "Failed to add to cart" })
+      }
+    } finally {
+      setAdding(false)
     }
-  }
-
-  if (!skuId) {
-    return null
-  }
-
-  if (query.isPending) {
-    return (
-      <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 dark:bg-black py-24">
-        <p className="text-zinc-500 dark:text-zinc-400">Loading product...</p>
-      </div>
-    )
-  }
-
-  if (query.error || !product) {
-    return (
-      <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 dark:bg-black py-24">
-        <p className="text-red-500 dark:text-red-400">
-          {String(query.error?.message ?? "Product not found")}
-        </p>
-      </div>
-    )
   }
 
   return (
@@ -90,7 +47,7 @@ export function CatalogDetailContent() {
           <div className="lg:w-1/2">
             <CardContent className="flex items-center justify-center h-96 bg-white dark:bg-zinc-950 p-4">
               <Image
-                src={productImageUrl(product.imageS3Key)}
+                src={imageUrl}
                 alt={product.title}
                 className="max-h-full max-w-full object-contain"
               />
@@ -131,10 +88,10 @@ export function CatalogDetailContent() {
               </div>
               <Button
                 onClick={handleAddToCart}
-                disabled={query.isPending || product.remainingQty < qty}
+                disabled={adding || product.remainingQty < qty}
                 className="w-full sm:w-auto"
               >
-                Add to cart
+                {adding ? "Adding..." : "Add to cart"}
               </Button>
             </CardFooter>
           </div>

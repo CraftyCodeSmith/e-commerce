@@ -1,14 +1,22 @@
-"use client"
+import { notFound } from "next/navigation"
 
-import { Suspense } from "react"
-
+import { getProductBySkuId } from "@/features/catalog/repositories"
+import { productImageUrl } from "@/features/catalog/images"
 import { CatalogDetailContent } from "./catalog-detail-content"
-import { CatalogDetailFallback } from "./catalog-detail-fallback"
 
-export default function CatalogDetailPage() {
+export default async function CatalogDetailPage({
+  params,
+}: {
+  params: Promise<{ skuId: string }>
+}) {
+  const { skuId } = await params
+  const product = await getProductBySkuId(skuId)
+  if (!product) notFound()
+
   return (
-    <Suspense fallback={<CatalogDetailFallback />}>
-      <CatalogDetailContent />
-    </Suspense>
+    <CatalogDetailContent
+      product={product}
+      imageUrl={productImageUrl(product.imageS3Key)}
+    />
   )
 }

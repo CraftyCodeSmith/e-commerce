@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useToast } from "@/components/ui/use-toast"
+import { resendVerificationAction } from "@/features/auth/actions"
 
 export function ResendVerificationButton({ email }: { email: string }) {
   const { toast } = useToast()
@@ -10,18 +11,20 @@ export function ResendVerificationButton({ email }: { email: string }) {
   async function handleResend() {
     setSending(true)
     try {
-      const response = await fetch("/api/auth/resend-verification", {
-        method: "POST",
-      })
-      if (response.status === 429) {
-        toast({ description: "Too many resend requests. Please try again later." })
+      const result = await resendVerificationAction()
+      if (result.ok) {
+        toast({
+          description: `Verification email sent to ${email}. Check your inbox.`,
+        })
         return
       }
-      if (!response.ok) {
-        toast({ description: "Unable to resend verification email." })
+      if (result.retryAfterSeconds) {
+        toast({
+          description: `Too many resend requests. Try again in ${result.retryAfterSeconds}s.`,
+        })
         return
       }
-      toast({ description: `Verification email sent to ${email}. Check your inbox.` })
+      toast({ description: result.error ?? "Unable to resend verification email." })
     } catch {
       toast({ description: "Unable to resend verification email." })
     } finally {
