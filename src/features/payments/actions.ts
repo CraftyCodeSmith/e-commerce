@@ -4,6 +4,7 @@ import { createPaymentService } from "@/features/payments/services/payment-servi
 import { RazorpayAdapter } from "@/features/payments/adapters/razorpay/razorpay-adapter"
 import { z } from "zod"
 import type { RefundInput } from "@/features/payments/schemas"
+import { refundPayment } from "@/features/payments/settlement-service"
 
 const RefundActionInputSchema = z.object({
   paymentId: z.string().min(1),
@@ -78,6 +79,42 @@ export async function refundAction(input: unknown): Promise<RefundActionResult> 
         code: "INTERNAL_ERROR",
         message: err.message ?? "Refund failed. Please try again.",
       },
+    }
+  }
+}
+
+export async function adminRefundAction(input: unknown): Promise<RefundActionResult> {
+  const parsed = RefundActionInputSchema.safeParse(input)
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Invalid refund request",
+        details: parsed.error.flatten(),
+      },
+    }
+  }
+  const amountMinor = parsed.data.amountMinor ?? 0
+  if (amountMinor <= 0) {
+    return {
+      ok: false,
+      error: { code: "VALIDATION_ERROR", message: "amountMinor must be > 0" },
+    }
+  }
+  try {
+    await refundPayment({ orderId: parsed.data.paymentId, amountMinor, currency: "INR" })
+    return {
+      ok: true,
+      refundId: parsed.data.paymentId,
+      status: "REFUNDED",
+      amountMinor,
+    }
+  } catch (e: unknown) {
+    const err = e as { message?: string }
+    return {
+      ok: false,
+      error: { code: "INTERNAL_ERROR", message: err.message ?? "Refund failed" },
     }
   }
 }

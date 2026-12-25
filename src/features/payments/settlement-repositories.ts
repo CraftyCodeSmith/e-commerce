@@ -33,7 +33,24 @@ export async function updateOrderStatus(tx: Tx, id: string, status: string): Pro
   await tx.update(orders).set({ status }).where(eq(orders.id, id));
 }
 
+export async function getPaymentByOrderId(tx: Tx, orderId: string): Promise<{ id: string; orderId: string; status: string; amountMinor: number; refundedMinor: number; providerIntentId: string | null } | null> {
+  const rows = await tx.select().from(payments).where(eq(payments.orderId, orderId)).limit(1);
+  if (!rows[0]) return null;
+  return {
+    id: rows[0].id,
+    orderId: rows[0].orderId,
+    status: rows[0].status,
+    amountMinor: rows[0].amountMinor,
+    refundedMinor: (rows[0] as { refundedMinor?: number }).refundedMinor ?? 0,
+    providerIntentId: rows[0].providerIntentId,
+  };
+}
+
+export async function updatePaymentRefunded(tx: Tx, id: string, refundedMinor: number, status: string): Promise<void> {
+  await tx.update(payments).set({ refundedMinor, status, updatedAt: new Date() }).where(eq(payments.id, id));
+}
+
+
 export async function updateReservationStatus(tx: Tx, id: string, status: string): Promise<void> {
   await tx.update(inventoryReservations).set({ status }).where(eq(inventoryReservations.id, id));
 }
-

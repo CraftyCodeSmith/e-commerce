@@ -157,6 +157,7 @@ export const payments = pgTable(
     providerIntentId: text("provider_intent_id").unique(),
     status: varchar("status", { length: 32 }).notNull(),
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    refundedMinor: bigint("refunded_minor", { mode: "number" }).notNull().default(0),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -166,6 +167,8 @@ export const payments = pgTable(
       "payments_status_check",
       sql`${t.status} in ('INITIATED','CAPTURED','FAILED','REFUNDED')`,
     ),
+    check("payments_refunded_check", sql`${t.refundedMinor} <= ${t.amountMinor}`),
+    check("payments_refunded_nonneg", sql`${t.refundedMinor} >= 0`),
   ],
 );
 

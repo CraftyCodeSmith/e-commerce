@@ -1,8 +1,12 @@
 import { db } from "@/db/client";
 import { appendLedgerEntries, type LedgerEntryInput } from "@/features/payments/ledger-service";
+import { invoices } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import {
   lockOrderForUpdate,
   getPaymentByProviderIntentId,
+  getPaymentByOrderId,
+  updatePaymentRefunded,
   getReservationByOrderId,
   updatePaymentStatus,
   updateOrderStatus,
@@ -99,5 +103,39 @@ export async function settlePayment(input: SettlePaymentInput): Promise<SettlePa
       const newRes = reservation && reservation.status === "HELD" ? "RELEASED" : (reservation?.status ?? "UNKNOWN");
       return { idempotent: false, paymentStatus: "FAILED", orderStatus: "CANCELLED", reservationStatus: newRes };
     }
+  });
+}
+
+export type RefundPaymentInput = {
+  orderId: string;
+  amountMinor: number;
+  currency: string;
+};
+
+export async function refundPayment(input: RefundPaymentInput): Promise<void> {
+  if (input.amountMinor <= 0) throw new Error("amountMinor must be > 0");
+  await db.transaction(async (tx) => {
+    const order = await lockOrderForUpdate(tx, input.orderId);
+    if (!order) throw new Error("order not found");
+    const payment = await getPaymentByOrderId(tx, input.orderId);
+    if (!payment) throw new Error("payment not found");
+    if (payment.amountMinor < payment.refundedMinor + input.amountMinor) {
+      throw new Error("refunded_minor exceeds amount_minor");
+    }
+    const newRefunded = payment.refundedMinor + input.amountMinor;
+    const status = newRefunded >= payment.amountMinor ? "REFUNDED" : payment.status;
+    await updatePaymentRefunded(tx, payment.id, newRefunded, status);
+    if (newRefunded >= payment.amountMinor) {
+      await updateOrderStatus(tx, order.id, "REFUNDED");
+    }
+    await appendLedgerEntries(
+      [
+        { accountCode: "revenue", direction: "DEBIT", amountMinor: input.amountMinor, currency: input.currency },
+        { accountCode: "cash", direction: "CREDIT", amountMinor: input.amountMinor, currency: input.currency },
+      ],
+      { referenceType: "order", referenceId: input.orderId },
+      tx,
+    );
+    await tx.update(invoices).set({ status: "CREDITED" }).where(eq(invoices.orderId, input.orderId));
   });
 }
