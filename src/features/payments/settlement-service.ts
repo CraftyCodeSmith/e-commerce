@@ -118,7 +118,7 @@ export async function settlePayment(input: SettlePaymentInput): Promise<SettlePa
   // payment outcome; BullMQ retries the payment job on enqueue failure and the
   // deterministic jobId prevents duplicate notification jobs.
   if (shouldNotify) {
-    await enqueueOrderNotification(input.orderId);
+    await enqueueOrderNotification(input.orderId, input.providerEventId);
   }
 
   return result;

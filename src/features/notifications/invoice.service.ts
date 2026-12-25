@@ -102,7 +102,14 @@ export async function ensureInvoicePdf(
     pdfS3Key: key,
   };
   try {
-    await db.insert(invoices).values(insertValues);
+    const [inserted] = await db
+      .insert(invoices)
+      .values(insertValues)
+      .returning();
+    if (!inserted) {
+      throw new Error(`Invoice insert failed for order ${orderId}`);
+    }
+    return { invoice: inserted as unknown as Invoice, pdfUrl: await presignInvoiceGetUrl(key) };
   } catch {
     const [recovered] = await db
       .select()
@@ -114,11 +121,4 @@ export async function ensureInvoicePdf(
     }
     return { invoice: recovered, pdfUrl: await presignInvoiceGetUrl(recovered.pdfS3Key) };
   }
-
-  const invoice: Invoice = {
-    ...insertValues,
-    id: crypto.randomUUID(),
-    issuedAt: new Date(),
-  };
-  return { invoice, pdfUrl: await presignInvoiceGetUrl(key) };
 }
