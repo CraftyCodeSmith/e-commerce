@@ -3,7 +3,7 @@ import { db } from "@/db/client";
 import { orders, orderItems } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { user } from "@/db/auth-schema";
-import type { Invoice, Order } from "@/db/schema";
+import type { Invoice } from "@/db/schema";
 import {
   claimNotificationLog,
   finishNotificationLog,

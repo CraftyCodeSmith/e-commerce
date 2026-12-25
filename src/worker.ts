@@ -10,7 +10,7 @@
  */
 
 import { Worker, type Job } from "bullmq";
-import { emailDlqQueue, inventoryExpiryQueue, notificationQueue } from "@/lib/queue";
+import { emailDlqQueue, inventoryExpiryQueue } from "@/lib/queue";
 import { queueRedis } from "@/lib/redis";
 import { processPaymentJob } from "@/features/payments/payment-worker";
 import { pgClient } from "@/db/client";

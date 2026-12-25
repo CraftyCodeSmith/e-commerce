@@ -1,6 +1,5 @@
 import { sendBrevoEmail, type BrevoResponse, type SendEmailOptions } from "@/lib/brevo";
 import {
-  NotificationChannel,
   NotificationChannelPort,
   NotificationDeliveryError,
   NotificationMessage,

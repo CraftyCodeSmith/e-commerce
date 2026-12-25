@@ -1,5 +1,5 @@
 import { v5 as uuidv5 } from "uuid";
-import type { NotificationChannel } from "../ports/notification-channel.port";
+import type { NotificationChannel } from "./ports/notification-channel.port";
 import { db } from "@/db/client";
 import { notificationLogs } from "@/db/schema";
 import { eq } from "drizzle-orm";
