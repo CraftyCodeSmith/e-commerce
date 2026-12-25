@@ -40,6 +40,16 @@ export const paymentQueue = new Queue("payment-queue", {
   },
 });
 
+export const notificationQueue = new Queue("notification-queue", {
+  connection: queueRedis,
+  defaultJobOptions: {
+    attempts: 3,
+    backoff: { type: "exponential", delay: 2000 },
+    removeOnComplete: { count: 1000 },
+    removeOnFail: { count: 500, age: 3600 },
+  },
+});
+
 export type PaymentJobPayload = {
   providerEventId: string;
   eventType: "payment.captured" | "payment.failed";

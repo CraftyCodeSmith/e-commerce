@@ -10,13 +10,14 @@
  */
 
 import { Worker, type Job } from "bullmq";
-import { emailDlqQueue, inventoryExpiryQueue } from "@/lib/queue";
+import { emailDlqQueue, inventoryExpiryQueue, notificationQueue } from "@/lib/queue";
 import { queueRedis } from "@/lib/redis";
 import { processPaymentJob } from "@/features/payments/payment-worker";
 import { pgClient } from "@/db/client";
 import { reconcileStuckOrders } from "@/features/payments/reconciliation-service";
 import { paymentQueue } from "@/lib/queue";
 import { expireExpiredHolds } from "@/features/inventory/expiry-service";
+import { processOrderNotificationJob } from "@/features/notifications/order-notification.processor";
 import {
   markEmailDeliveryAttempt,
   markEmailDeliverySent,
@@ -211,6 +212,17 @@ void paymentQueue.upsertJobScheduler(
   { name: "reconcile", data: {} },
 );
 
+const notificationWorker = new Worker(
+  "notification-queue",
+  async (job) => {
+    if (job.name !== "order-confirmation") {
+      throw new Error(`Unknown notification job: ${job.name}`);
+    }
+    await processOrderNotificationJob(job);
+  },
+  { connection: queueRedis },
+);
+
 let shuttingDown = false;
 async function shutdown(signal: string) {
   if (shuttingDown) return;
@@ -220,6 +232,7 @@ async function shutdown(signal: string) {
     await worker.close();
     await inventoryWorker.close();
     await paymentWorker.close();
+    await notificationWorker.close();
   } catch (error) {
     console.error("[worker] error closing worker:", error);
   }
